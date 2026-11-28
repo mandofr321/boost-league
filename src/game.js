@@ -8,6 +8,27 @@
   var STEP = 1 / 120;
   var MATCH_LENGTH = 180;      // seconds
 
+  /* ---------------------------------------------------------
+     QUALITY LEVELS
+     ratio  = device pixels per CSS pixel for the render buffer
+     shadow = shadow map edge in texels
+     The render buffer is the dominant cost: a phone reports a
+     pixel ratio of 3 and then asks its GPU to shade far more
+     pixels than a laptop at a fraction of the throughput. So the
+     buffer follows the frames actually being delivered.
+     --------------------------------------------------------- */
+  var QUALITY = [
+    { ratio: 0.90, shadow: 512 },
+    { ratio: 1.35, shadow: 1024 },
+    { ratio: 2.00, shadow: 2048 }
+  ];
+
+  // scratch vectors, so the per-frame camera maths allocates nothing
+  var _camFwd = new THREE.Vector3();
+  var _camDesired = new THREE.Vector3();
+  var _camLookAt = new THREE.Vector3();
+  var _camToBall = new THREE.Vector3();
+
   var Game = {
     renderer: null,
     scene: null,
@@ -49,10 +70,12 @@
         powerPreference: 'high-performance',
         stencil: false
       });
-      renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, 2));
+      // The pixel ratio is owned by applyQuality() below, which starts
+      // low and climbs only while the frames keep up.
       renderer.setSize(canvas.clientWidth || global.innerWidth, canvas.clientHeight || global.innerHeight, false);
       renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      // PCF instead of PCFSoft: a third of the shadow taps per fragment
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.0;
@@ -68,12 +91,12 @@
       this.camera = camera;
 
       // ---------- lights ----------
-      scene.add(new THREE.HemisphereLight(0x9fd8ff, 0x080d14, 0.85));
+      scene.add(new THREE.HemisphereLight(0x9fd8ff, 0x121a24, 1.0));
 
       var key = new THREE.DirectionalLight(0xffffff, 2.6);
       key.position.set(34, 78, 26);
       key.castShadow = true;
-      key.shadow.mapSize.set(2048, 2048);
+      key.shadow.mapSize.set(1024, 1024);
       key.shadow.camera.left = -72;
       key.shadow.camera.right = 72;
       key.shadow.camera.top = 96;
@@ -87,6 +110,10 @@
       scene.add(key.target);
       this.keyLight = key;
 
+      // Every light here is evaluated per fragment on every lit surface,
+      // so the count stays at the key light plus the two team fills. The
+      // under-light that used to be a fourth directional is folded into
+      // the hemisphere above.
       var fillBlue = new THREE.DirectionalLight(0x2ea8ff, 0.85);
       fillBlue.position.set(-60, 26, 80);
       scene.add(fillBlue);
@@ -94,10 +121,6 @@
       var fillOrange = new THREE.DirectionalLight(0xff8a2e, 0.85);
       fillOrange.position.set(60, 26, -80);
       scene.add(fillOrange);
-
-      var rim = new THREE.DirectionalLight(0x7fe6ff, 0.5);
-      rim.position.set(0, -18, 0);
-      scene.add(rim);
 
       // ---------- world ----------
       this.arena = BL.buildArena(scene);
@@ -115,6 +138,11 @@
       var self = this;
       this._menuAngle = 0;
       this._last = performance.now();
+      this._perfAcc = 0;
+      this._perfFrames = 0;
+      this._perfMin = 1;
+      this._qMax = QUALITY.length - 1;
+      this.applyQuality(1, true);
       this._frame = function (now) {
         global.requestAnimationFrame(self._frame);
         var dt = (now - self._last) / 1000;
@@ -132,6 +160,57 @@
       this.camera.aspect = w / Math.max(1, h);
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);
+    },
+
+    /* ---------------------------------------------------------
+       ADAPTIVE QUALITY
+       An iPhone reports devicePixelRatio 3, so the buffer starts at
+       1.35 and only climbs to 2 if the frames keep arriving on the
+       refresh. A demotion is permanent for the session; a promotion
+       needs the window to be locked to the display's fastest frame,
+       which is the only cheap evidence of real headroom.
+       --------------------------------------------------------- */
+    applyQuality: function (level, force) {
+      level = Math.max(0, Math.min(QUALITY.length - 1, level));
+      if (level === this._qLevel && !force) return;
+      this._qLevel = level;
+      var q = QUALITY[level];
+      this.renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, q.ratio));
+      this.resize();
+      this.applyShadowSize(q.shadow);
+    },
+
+    applyShadowSize: function (size) {
+      var key = this.keyLight;
+      if (!key || !key.shadow) return;
+      if (key.shadow.mapSize.width === size) return;
+      if (key.shadow.map) {
+        key.shadow.map.dispose();
+        key.shadow.map = null;         // three rebuilds it at the new size
+      }
+      key.shadow.mapSize.set(size, size);
+    },
+
+    updateQuality: function (dt) {
+      this._perfAcc += dt;
+      this._perfFrames++;
+      if (dt < this._perfMin) this._perfMin = dt;
+      if (this._perfAcc < 1.5) return;
+
+      var avg = this._perfAcc / this._perfFrames;
+      var best = this._perfMin;
+      this._perfAcc = 0;
+      this._perfFrames = 0;
+      this._perfMin = 1;
+
+      // slower than the display can deliver -> step down, and never
+      // come back to a level that has already failed once
+      if (avg > Math.max(best * 1.30, 0.021) && this._qLevel > 0) {
+        this.applyQuality(this._qLevel - 1);
+        this._qMax = this._qLevel;
+      } else if (avg < best * 1.06 && this._qLevel < this._qMax) {
+        this.applyQuality(this._qLevel + 1);
+      }
     },
 
     cacheDom: function () {
@@ -373,6 +452,7 @@
        ===================================================== */
     tick: function (dt, now) {
       this.elapsed += dt;
+      this.updateQuality(dt);
 
       if (this.state === 'kickoff') {
         this.stateTimer -= dt;
@@ -595,9 +675,9 @@
       if (!this._camLook) this._camLook = new THREE.Vector3(0, 0, 0);
 
       var yaw = car.yaw;
-      var fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
-      var desired = new THREE.Vector3();
-      var look = new THREE.Vector3();
+      var fwd = _camFwd.set(Math.sin(yaw), 0, Math.cos(yaw));
+      var desired = _camDesired;
+      var look = _camLookAt;
       var boundX = 36, boundZ = 56, boundTop = 23;
 
       if (this.state === 'goal') {
@@ -609,7 +689,7 @@
         boundZ = 74;
         boundTop = 30;
       } else if (this.ballCam) {
-        var toBall = new THREE.Vector3().subVectors(ball.pos, car.pos);
+        var toBall = _camToBall.subVectors(ball.pos, car.pos);
         var d = toBall.length();
         if (d < 0.001) toBall.set(0, 0, 1);
         toBall.normalize();
@@ -665,16 +745,40 @@
     updateHud: function (dt) {
       var d = this.dom;
       if (!d.clock) return;
-      d.clock.textContent = this.formatClock();
-      d.clockTag.textContent = this.overtime ? 'OVERTIME' : '';
+
+      // Only touch the DOM when a value really changes. Rewriting the
+      // same text every frame forces a style recalculation of the whole
+      // overlay tree sixty times a second for nothing, and that lands
+      // squarely on the same thread as the simulation.
+      var clock = this.formatClock();
+      if (clock !== this._hudClock) {
+        this._hudClock = clock;
+        d.clock.textContent = clock;
+      }
+
+      var tag = this.overtime ? 'OVERTIME' : '';
+      if (tag !== this._hudTag) {
+        this._hudTag = tag;
+        d.clockTag.textContent = tag;
+      }
 
       if (this.player) {
         var kmh = Math.round(this.player.vel.length() * 3.6);
-        d.speed.textContent = kmh;
+        if (kmh !== this._hudKmh) {
+          this._hudKmh = kmh;
+          d.speed.textContent = kmh;
+        }
         var b = Math.round(this.player.boost);
-        d.boost.textContent = b;
-        d.boostFill.style.width = (b) + '%';
-        d.camTag.textContent = this.ballCam ? 'BALL CAM' : 'CAR CAM';
+        if (b !== this._hudBoost) {
+          this._hudBoost = b;
+          d.boost.textContent = b;
+          d.boostFill.style.width = b + '%';
+        }
+        var cam = this.ballCam ? 'BALL CAM' : 'CAR CAM';
+        if (cam !== this._hudCam) {
+          this._hudCam = cam;
+          d.camTag.textContent = cam;
+        }
       }
     },
 

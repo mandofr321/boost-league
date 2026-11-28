@@ -84,3 +84,24 @@ Most of the feel lives in a few constants:
 - `src/arena.js` → `A` (arena size, wall height, goal size)
 - `src/game.js` → `MATCH_LENGTH` (180 s, plus sudden-death overtime when tied)
 - `src/ai.js` → `DIFFICULTIES` (per-tier reaction, aim error, boost use, aerials)
+
+## Performance
+
+A phone reports `devicePixelRatio` 3 and then asks its GPU to shade far more pixels than a
+laptop, so the renderer does not trust it. `src/game.js` → `QUALITY` holds three levels — the
+render buffer ratio and the shadow map size — and the game measures its own frame times: it starts
+in the middle, steps down for the rest of the session if frames are being missed, and climbs back
+only while the window is locked to the display's refresh rate.
+
+What else keeps the frame budget:
+
+- Cars cast shadows from their two shell pieces only. Every other part is covered by the soft blob
+  shadow each car already drags along, and a shadow pass over thirty small meshes per car was the
+  single most expensive thing in the frame.
+- Four lights, not six: no point light per car, no under-light.
+- `PCFShadowMap` at 1024² instead of `PCFSoftShadowMap` at 2048².
+- The HUD writes to the DOM only when a displayed value actually changes, rather than rewriting the
+  same text and forcing a style recalculation sixty times a second.
+- The per-frame camera maths and the physics event list reuse their vectors and arrays, so the loop
+  allocates nothing and the collector stays quiet.
+

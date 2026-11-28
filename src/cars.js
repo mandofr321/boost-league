@@ -155,7 +155,10 @@
       if (rx) mesh.rotation.x = rx;
       if (ry) mesh.rotation.y = ry;
       if (rz) mesh.rotation.z = rz;
-      mesh.castShadow = true;
+      // Only the two shell pieces cast (see the chassis and shell below):
+      // the rest is covered by the soft blob shadow the car already drags
+      // along, and a shadow pass over thirty small meshes per car is the
+      // single most expensive thing in the frame.
       mesh.receiveShadow = true;
       group.add(mesh);
       return mesh;
@@ -166,12 +169,12 @@
     var chassisY = bottom + chassisH / 2 + H * 0.06;
 
     // ---- main chassis (carbon) ----
-    add(boxGeo(W * 0.94, chassisH, L * 0.94), carbonMat, 0, chassisY, 0);
+    add(boxGeo(W * 0.94, chassisH, L * 0.94), carbonMat, 0, chassisY, 0).castShadow = true;
 
     // ---- painted shell ----
     var shellH = H * 0.30;
     var shellY = bottom + H * 0.34 + shellH / 2;
-    add(boxGeo(W * 0.98, shellH, L * 0.80), bodyMat, 0, shellY, sh.cabinZ * L * 0.3);
+    add(boxGeo(W * 0.98, shellH, L * 0.80), bodyMat, 0, shellY, sh.cabinZ * L * 0.3).castShadow = true;
 
     // nose wedge
     var noseL = L * 0.22 * sh.nose;
@@ -235,7 +238,6 @@
         wg.position.set(sx * wx, wy, sz * wz);
         var tire = new THREE.Mesh(wheelGeo, tireMat);
         tire.rotation.z = Math.PI / 2;
-        tire.castShadow = true;
         wg.add(tire);
         var rim = new THREE.Mesh(rimGeo, rimMat);
         rim.rotation.z = Math.PI / 2;
@@ -287,9 +289,9 @@
     blob.renderOrder = 1;
     group.add(blob);
 
-    var light = new THREE.PointLight(teamDef.hex, 1.1, 11, 2);
-    light.position.set(0, 0.4, 0);
-    group.add(light);
+    // No PointLight per car: a point light is evaluated in the shader of
+    // every lit fragment in the scene, not just the ones near the car, and
+    // the emissive hubs, headlights and taillights already read as glow.
 
     group.userData = {
       wheels: wheels,
@@ -297,7 +299,6 @@
       def: def,
       team: teamDef.key,
       bodyMat: bodyMat,
-      light: light,
       blob: blob
     };
 

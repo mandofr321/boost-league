@@ -215,7 +215,6 @@
       mesh.remove(ud.blob);
       scene.add(ud.blob);
     }
-    if (!opts.player && ud.light) mesh.remove(ud.light);
     if (ud.blob) ud.blob.rotation.order = 'YXZ';
 
     mesh.rotation.order = 'YXZ';
@@ -230,7 +229,6 @@
       blob: ud.blob,
       wheels: ud.wheels,
       flames: ud.flames,
-      light: opts.player ? ud.light : null,
       hitbox: { hx: hb.w / 2, hy: hb.h / 2, hz: hb.l / 2 },
       pos: new THREE.Vector3(0, hb.h / 2, 0),
       vel: new THREE.Vector3(),
@@ -609,8 +607,11 @@
   /* =========================================================
      WORLD STEP
      ========================================================= */
+  var _events = [];
+
   function stepWorld(world, dt) {
-    var events = [];
+    var events = _events;
+    events.length = 0;             // reused: 120 steps a second is a lot of garbage
     var cars = world.cars;
     var ball = world.ball;
     var walls = world.walls;
@@ -745,8 +746,6 @@
       car.blob.scale.set(k, k, 1);
       car.blob.material.opacity = 0.62 / (1 + h * 0.14);
     }
-
-    if (car.light) car.light.intensity = 5 + (car.boosting ? 7 : 0);
   }
 
   BL.Physics = {

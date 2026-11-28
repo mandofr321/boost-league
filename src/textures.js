@@ -29,7 +29,7 @@
     t.colorSpace = opts.data ? THREE.NoColorSpace : THREE.SRGBColorSpace;
     t.wrapS = opts.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     t.wrapT = opts.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-    t.anisotropy = 8;
+    t.anisotropy = 4;
     if (opts.repeat) t.repeat.set(opts.repeat[0], opts.repeat[1]);
     t.needsUpdate = true;
     return t;
