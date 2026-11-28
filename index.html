@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#05070d" />
+<title>BOOST LEAGUE — Rocket Football</title>
+<link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="game-canvas"></canvas>
+  <div id="vignette"></div>
+
+  <!-- ============ MAIN MENU ============ -->
+  <section id="screen-menu" class="screen">
+    <div class="menu-bg"></div>
+    <div class="menu-inner">
+      <div class="logo">
+        <span class="logo-main">BOOST</span><span class="logo-accent">LEAGUE</span>
+        <span class="logo-sub">ROCKET FOOTBALL ARENA</span>
+      </div>
+      <div class="menu-buttons">
+        <button class="btn btn-primary" data-action="goto-play">PLAY</button>
+        <button class="btn" data-action="goto-garage">GARAGE</button>
+        <button class="btn" data-action="goto-controls">CONTROLS</button>
+      </div>
+      <div class="menu-foot">
+        <span id="menu-carline">Car: <b id="menu-car-name">Octane</b></span>
+        <span class="dot">•</span>
+        <span>v1.0</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GARAGE ============ -->
+  <section id="screen-garage" class="screen hidden">
+    <div class="panel panel-wide">
+      <header class="panel-head">
+        <h1>GARAGE</h1>
+        <p class="panel-sub">Every chassis has its own hitbox. Bigger box = bigger reach, harder to dodge.</p>
+      </header>
+      <div id="car-grid" class="car-grid"></div>
+      <div id="car-detail" class="car-detail"></div>
+      <footer class="panel-foot">
+        <button class="btn btn-ghost" data-action="goto-menu">BACK</button>
+        <button class="btn btn-primary" data-action="goto-play">CONTINUE</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ============ PLAY / MATCH SETUP ============ -->
+  <section id="screen-play" class="screen hidden">
+    <div class="panel panel-wide">
+      <header class="panel-head">
+        <h1>QUICK MATCH</h1>
+        <p class="panel-sub">Pick a playlist and an opponent skill tier, then search for a match.</p>
+      </header>
+
+      <div class="setup-block">
+        <h2 class="setup-title">PLAYLIST</h2>
+        <div id="mode-list" class="chip-row"></div>
+      </div>
+
+      <div class="setup-block">
+        <h2 class="setup-title">BOT SKILL TIER</h2>
+        <div id="difficulty-list" class="tier-row"></div>
+      </div>
+
+      <div class="setup-block">
+        <h2 class="setup-title">YOUR CHASSIS</h2>
+        <div id="mini-car-row" class="chip-row chip-row-tight"></div>
+      </div>
+
+      <footer class="panel-foot">
+        <button class="btn btn-ghost" data-action="goto-menu">BACK</button>
+        <button class="btn btn-primary btn-go" data-action="search">SEARCH MATCH</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ============ QUEUE ============ -->
+  <section id="screen-queue" class="screen hidden">
+    <div class="queue-wrap">
+      <div id="queue-status" class="queue-status">SEARCHING FOR MATCH</div>
+      <div class="queue-bar"><div id="queue-fill" class="queue-fill"></div></div>
+      <div id="queue-slots" class="queue-slots"></div>
+      <button id="queue-cancel" class="btn btn-ghost btn-small" data-action="cancel-queue">CANCEL</button>
+    </div>
+  </section>
+
+  <!-- ============ CONTROLS ============ -->
+  <section id="screen-controls" class="screen hidden">
+    <div class="panel">
+      <header class="panel-head">
+        <h1>CONTROLS</h1>
+        <p class="panel-sub">Keyboard. A gamepad works too if the browser maps it.</p>
+      </header>
+      <ul class="key-list">
+        <li><kbd>W</kbd><kbd>S</kbd><span>Throttle / Reverse</span></li>
+        <li><kbd>A</kbd><kbd>D</kbd><span>Steer</span></li>
+        <li><kbd>SPACE</kbd><span>Jump — press again to flip</span></li>
+        <li><kbd>SHIFT</kbd><span>Boost</span></li>
+        <li><kbd>X</kbd><span>Powerslide</span></li>
+        <li><kbd>C</kbd><span>Toggle ball cam</span></li>
+        <li><kbd>ESC</kbd><span>Pause</span></li>
+      </ul>
+      <footer class="panel-foot">
+        <button class="btn btn-primary" data-action="goto-menu">BACK</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden">
+    <div class="scoreboard">
+      <div class="team team-blue"><span class="team-name">BLUE</span><span class="team-score" id="score-blue">0</span></div>
+      <div class="clock"><span id="clock">3:00</span><span id="clock-tag" class="clock-tag"></span></div>
+      <div class="team team-orange"><span class="team-score" id="score-orange">0</span><span class="team-name">ORANGE</span></div>
+    </div>
+
+    <div class="hud-left">
+      <div class="speedo"><span id="speed">0</span><small>KM/H</small></div>
+    </div>
+
+    <div class="hud-right">
+      <div class="boost-wrap">
+        <div class="boost-num"><span id="boost">0</span></div>
+        <div class="boost-bar"><div id="boost-fill" class="boost-fill"></div></div>
+        <div class="boost-label">BOOST</div>
+      </div>
+    </div>
+
+    <div id="cam-tag" class="cam-tag">CAR CAM</div>
+    <div id="killfeed" class="killfeed"></div>
+    <div id="countdown" class="countdown hidden"></div>
+    <div id="goal-banner" class="goal-banner hidden">
+      <span class="goal-text">GOAL</span>
+      <span class="goal-sub" id="goal-sub"></span>
+    </div>
+  </div>
+
+  <!-- ============ PAUSE ============ -->
+  <section id="screen-pause" class="screen overlay hidden">
+    <div class="panel panel-small">
+      <h1 class="pause-title">PAUSED</h1>
+      <div class="pause-buttons">
+        <button class="btn btn-primary" data-action="resume">RESUME</button>
+        <button class="btn" data-action="toggle-cam">TOGGLE BALL CAM</button>
+        <button class="btn btn-ghost" data-action="quit-match">QUIT MATCH</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ RESULTS ============ -->
+  <section id="screen-results" class="screen overlay hidden">
+    <div class="panel panel-small results-panel">
+      <h1 id="result-title" class="result-title">VICTORY</h1>
+      <div class="result-score"><span id="result-blue" class="rb">0</span><span class="dash">—</span><span id="result-orange" class="ro">0</span></div>
+      <div id="result-sub" class="result-sub"></div>
+      <div class="pause-buttons">
+        <button class="btn btn-primary" data-action="rematch">PLAY AGAIN</button>
+        <button class="btn btn-ghost" data-action="goto-menu">MAIN MENU</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="loading" class="screen">
+    <div class="loading-inner">
+      <div class="spinner"></div>
+      <span>BUILDING ARENA…</span>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/textures.js"></script>
+<script src="src/cars.js"></script>
+<script src="src/arena.js"></script>
+<script src="src/physics.js"></script>
+<script src="src/ai.js"></script>
+<script src="src/game.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
