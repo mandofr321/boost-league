@@ -5,18 +5,26 @@ server, no external assets — every texture is drawn procedurally on a `<canvas
 
 ## Play it
 
-**In the app:** press **Run** in the project. That opens a *private* preview link
-(`boost-league-95aa--preview.freemilk.app`) which is signed in by the app itself.
+**Public link — works anywhere, no sign-in, no app:**
+
+# https://mandofr321.github.io/boost-league/
+
+Send that to anyone, open it on a phone or a computer, bookmark it. It is served by GitHub Pages
+straight from this repository: every push to `main` republishes it via
+`.github/workflows/pages.yml`, so the link always shows the latest code.
+
+**In the app:** press **Run** in the project. That opens the app's *private* preview link
+(`boost-league-95aa--preview.freemilk.app`), which is signed in by the app itself.
 
 > **Don't paste the preview link into another browser.** It is a private preview, not a public
 > site: it is gated, and the app hands it a short-lived sign-in token. A bare URL — bookmarked,
 > typed, or opened on another device — has no token, the gate refuses it, and you see
-> *"this site can't be reached"*. That is the gate working, not the game being down.
+> *"this site can't be reached"*. That is the gate working, not the game being down. Use the
+> github.io link above when you want a link that just works.
 
-**On your own computer:** copy the project folder over and open `index.html` by double-clicking
-it. No server, no build step, no install — the game is classic `<script>` tags plus textures
-drawn on a `<canvas>` at runtime, so it runs straight from `file://` in Chrome, Firefox, Safari
-or Edge. This is the reliable way to play on a desktop.
+**Offline / on your own computer:** clone the repo and open `index.html` by double-clicking it.
+No server, no build step, no install — the game is classic `<script>` tags plus textures drawn on
+a `<canvas>` at runtime, so it runs straight from `file://` in Chrome, Firefox, Safari or Edge.
 
 ## Controls
 
