@@ -138,13 +138,36 @@
       var self = this;
       this._menuAngle = 0;
       this._last = performance.now();
+      this._lastRaw = this._last;
+      this._disp = 1;                // fastest rAF interval seen, seconds
+      this._parity = 0;
+      this._skip = 1;
       this._perfAcc = 0;
       this._perfFrames = 0;
-      this._perfMin = 1;
       this._qMax = QUALITY.length - 1;
       this.applyQuality(1, true);
       this._frame = function (now) {
         global.requestAnimationFrame(self._frame);
+
+        // Track how fast the panel itself calls back, then step every
+        // second callback on a high-refresh display: a 120 Hz screen
+        // would otherwise run the whole simulation twice for no visible
+        // gain, which is exactly what shows up as lag. Deciding this
+        // from the measured interval rather than a fixed time threshold
+        // keeps a 90 Hz panel at 90 fps instead of stranding it at 45.
+        var raw = (now - self._lastRaw) / 1000;
+        self._lastRaw = now;
+        // Ignore the first callback and any one-off stall, so the panel
+        // interval is not mistaken for something absurd.
+        if (raw > 0.003 && raw < 0.25 && raw < self._disp) self._disp = raw;
+
+        self._skip = self._disp < 0.0105 ? 2 : 1;      // faster than ~95 Hz
+        if (self._skip === 2) {
+          self._parity ^= 1;
+          if (!self._parity) return;
+        }
+
+        // _last only moves on a real tick, so dt is the true elapsed time
         var dt = (now - self._last) / 1000;
         self._last = now;
         if (dt > 0.1) dt = 0.1;
@@ -165,9 +188,9 @@
     /* ---------------------------------------------------------
        ADAPTIVE QUALITY
        An iPhone reports devicePixelRatio 3, so the buffer starts at
-       1.35 and only climbs to 2 if the frames keep arriving on the
-       refresh. A demotion is permanent for the session; a promotion
-       needs the window to be locked to the display's fastest frame,
+       1.35 and only climbs to 2 if the ticks keep landing inside the
+       panel's own interval. A demotion is permanent for the session;
+       a promotion needs every frame in the window to be on time,
        which is the only cheap evidence of real headroom.
        --------------------------------------------------------- */
     applyQuality: function (level, force) {
@@ -194,21 +217,24 @@
     updateQuality: function (dt) {
       this._perfAcc += dt;
       this._perfFrames++;
-      if (dt < this._perfMin) this._perfMin = dt;
       if (this._perfAcc < 1.5) return;
 
       var avg = this._perfAcc / this._perfFrames;
-      var best = this._perfMin;
       this._perfAcc = 0;
       this._perfFrames = 0;
-      this._perfMin = 1;
+
+      // What one tick should cost: the panel's own interval, doubled
+      // when the frame skip above is halving a high-refresh display.
+      // Measuring against _disp rather than against the fastest tick is
+      // what lets a struggling 120 Hz screen still demote itself.
+      var expected = this._disp * (this._skip || 1);
 
       // slower than the display can deliver -> step down, and never
       // come back to a level that has already failed once
-      if (avg > Math.max(best * 1.30, 0.021) && this._qLevel > 0) {
+      if (avg > Math.max(expected * 1.30, 0.021) && this._qLevel > 0) {
         this.applyQuality(this._qLevel - 1);
         this._qMax = this._qLevel;
-      } else if (avg < best * 1.06 && this._qLevel < this._qMax) {
+      } else if (avg < expected * 1.06 && this._qLevel < this._qMax) {
         this.applyQuality(this._qLevel + 1);
       }
     },
