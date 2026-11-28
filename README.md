@@ -9,9 +9,11 @@ server, no external assets — every texture is drawn procedurally on a `<canvas
 
 # https://mandofr321.github.io/boost-league/
 
-Send that to anyone, open it on a phone or a computer, bookmark it. It is served by GitHub Pages
-straight from this repository: every push to `main` republishes it via
-`.github/workflows/pages.yml`, so the link always shows the latest code.
+One-time setup, once per repository: open **Settings → Pages**, set **Source** to
+**Deploy from a branch**, branch **main**, folder **/ (root)**, then save. The URL goes live about
+a minute later. From then on every push to `main` republishes the site automatically — there is
+no build step and no workflow to run. `.nojekyll` is here so GitHub serves the files as they are
+instead of running them through Jekyll.
 
 **In the app:** press **Run** in the project. That opens the app's *private* preview link
 (`boost-league-95aa--preview.freemilk.app`), which is signed in by the app itself.
